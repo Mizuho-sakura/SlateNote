@@ -1,0 +1,1807 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>無題の授業 - Slate Note</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Noto+Sans+JP:wght@700;900&family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        body {
+            font-family: 'BIZ UDPGothic', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #1a3c34;
+            touch-action: none;
+            user-select: none;
+        }
+
+        /* --- 白ベーススプラッシュ用スタイル --- */
+        .splash-bg {
+            background-color: #ffffff;
+            background-image: 
+                radial-gradient(circle at center, rgba(248, 250, 252, 0.9) 0%, rgba(241, 245, 249, 1) 100%),
+                radial-gradient(circle, #cbd5e1 1px, transparent 1px);
+            background-size: 100% 100%, 20px 20px;
+            background-position: center center, 0 0;
+        }
+        
+        .splash-title {
+            font-family: 'Dancing Script', cursive;
+            font-size: 84px;
+            font-weight: 700;
+            fill: transparent;
+            stroke: #1e293b;
+            stroke-width: 1.5px;
+            stroke-dasharray: 600;
+            stroke-dashoffset: 600;
+            transform-origin: center;
+        }
+        .is-loaded .splash-title {
+            animation: drawTitle 1.5s cubic-bezier(0.25, 1, 0.5, 1) forwards, fillTitle 0.6s ease-in-out 1.2s forwards;
+        }
+
+        .animate-pulse-slow {
+            animation: pulseSlow 4s ease-in-out infinite alternate;
+        }
+
+        @keyframes drawTitle {
+            0% { stroke-dashoffset: 600; }
+            100% { stroke-dashoffset: 0; }
+        }
+        @keyframes fillTitle {
+            0% { fill: transparent; stroke: #1e293b; transform: scale(1); }
+            40% { transform: scale(1.03); }
+            100% { fill: #0f172a; stroke: transparent; transform: scale(1); filter: drop-shadow(0px 8px 16px rgba(15, 23, 42, 0.15)); }
+        }
+        @keyframes pulseSlow {
+            0% { transform: scale(0.8); opacity: 0.2; }
+            100% { transform: scale(1.2); opacity: 0.5; }
+        }
+
+        /* --- 背景テクスチャ定義 --- */
+        .board-blackboard {
+            background-color: #1a3c34;
+            background-image: 
+                radial-gradient(circle at 50% 50%, rgba(255,255,255,0.05) 0%, rgba(0,0,0,0.2) 100%),
+                url('data:image/svg+xml;utf8,<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg"><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="3" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(%23noise)" opacity="0.04"/></svg>');
+        }
+        
+        .board-black {
+            background-color: #222222;
+            background-image: url('data:image/svg+xml;utf8,<svg width="200" height="200" xmlns="http://www.w3.org/2000/svg"><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(%23noise)" opacity="0.03"/></svg>');
+        }
+
+        .board-whiteboard {
+            background-color: #f8f9fa;
+            background-image: none;
+        }
+
+        /* --- グリッドオーバーレイ --- */
+        .grid-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background-image: 
+                linear-gradient(to right, rgba(255,255,255,0.15) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255,255,255,0.15) 1px, transparent 1px);
+            background-size: 100px 100px;
+            z-index: 0;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .board-whiteboard .grid-overlay {
+            background-image: 
+                linear-gradient(to right, rgba(0,0,0,0.1) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(0,0,0,0.1) 1px, transparent 1px);
+        }
+        .show-grid .grid-overlay { opacity: 1; }
+
+        /* --- レーザーポインター --- */
+        .laser-pointer {
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            background-color: rgba(239, 68, 68, 0.8);
+            border: 2px solid white;
+            border-radius: 50%;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 20px rgba(239, 68, 68, 1);
+            z-index: 50;
+            opacity: 0;
+            transition: opacity 0.15s ease-out;
+        }
+        .laser-pointer.active { opacity: 1; }
+
+        /* --- タイマー表示 (絶対位置・ドラッグ可能) --- */
+        .timer-display {
+            position: absolute;
+            background: rgba(15, 23, 42, 0.8);
+            color: white;
+            border-radius: 12px;
+            font-family: 'Noto Sans JP', monospace;
+            font-weight: 900;
+            backdrop-filter: blur(8px);
+            z-index: 50;
+            opacity: 0;
+            transition: opacity 0.3s, color 0.3s;
+            border: 1px solid rgba(255,255,255,0.15);
+            pointer-events: none;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2);
+        }
+        .timer-display.visible { opacity: 1; pointer-events: auto; }
+        .timer-display.time-up {
+            color: #ef4444 !important;
+            animation: flashTimer 1s infinite alternate;
+            border-color: rgba(239, 68, 68, 0.5);
+        }
+        @keyframes flashTimer {
+            from { background: rgba(15, 23, 42, 0.8); box-shadow: 0 0 0 transparent; }
+            to { background: rgba(239, 68, 68, 0.3); box-shadow: 0 0 30px rgba(239, 68, 68, 0.5); }
+        }
+        /* サイズバリエーション */
+        .timer-size-small { font-size: 1.8rem; padding: 6px 16px; border-radius: 8px; }
+        .timer-size-medium { font-size: 3rem; padding: 12px 24px; border-radius: 12px; }
+        .timer-size-large { font-size: 5.5rem; padding: 20px 40px; border-radius: 20px; }
+
+        /* --- 教員用メモウィンドウ --- */
+        .memo-window {
+            position: absolute;
+            width: 320px;
+            height: 280px;
+            background-color: #fef08a; /* Tailwind yellow-200 */
+            border: 1px solid #eab308; /* Tailwind yellow-500 */
+            border-radius: 8px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2);
+            z-index: 60;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s;
+        }
+        .memo-window.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .memo-header {
+            background-color: #fde047; /* Tailwind yellow-300 */
+            padding: 8px 12px;
+            font-size: 0.875rem;
+            font-weight: bold;
+            color: #854d0e; /* Tailwind yellow-800 */
+            cursor: grab;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #eab308;
+        }
+        .memo-header:active {
+            cursor: grabbing;
+        }
+        .memo-content {
+            flex-grow: 1;
+            padding: 12px;
+            background-color: #fef08a;
+        }
+        .memo-textarea {
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            border: none;
+            resize: none;
+            outline: none;
+            color: #422006;
+            font-family: 'BIZ UDPGothic', sans-serif;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+        .memo-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            padding: 8px 12px;
+            background-color: #fde047;
+            border-top: 1px solid #eab308;
+        }
+        .memo-btn {
+            padding: 6px 12px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            border-radius: 6px;
+            color: #854d0e;
+            background-color: rgba(255,255,255,0.6);
+            transition: background-color 0.2s;
+        }
+        .memo-btn:hover {
+            background-color: rgba(255,255,255,0.9);
+        }
+
+        /* ツールバーなどのUIコンポーネント */
+        .tool-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            color: #4b5563;
+            transition: all 0.2s;
+        }
+        .tool-btn:hover { background-color: #f3f4f6; }
+        .tool-btn.active { background-color: #e0f2fe; color: #0284c7; }
+        .tool-btn.danger:hover { background-color: #fef2f2; color: #dc2626; }
+
+        .color-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        .color-btn.active {
+            transform: scale(1.15);
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 2px white, 0 0 0 4px #3b82f6;
+        }
+
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 20px; width: 20px; border-radius: 50%; background: #3b82f6; cursor: pointer; margin-top: -8px; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: #e5e7eb; border-radius: 2px; }
+
+        /* キャンバス領域 */
+        #board-wrapper {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            z-index: 1;
+        }
+
+        #board-transform {
+            position: absolute;
+            top: 0;
+            left: 0;
+            transform-origin: 0 0;
+            will-change: transform;
+        }
+
+        .pointer-events-auto { pointer-events: auto; }
+        .student-mode-ui { display: none !important; }
+    </style>
+</head>
+<body id="app-body" class="board-blackboard">
+
+    <!-- スプラッシュ画面 -->
+    <div id="splash" class="splash-bg fixed inset-0 z-50 flex flex-col items-center justify-center transition-all duration-700 ease-in-out pointer-events-none overflow-hidden">
+        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div class="w-[600px] h-[600px] bg-blue-50/50 rounded-full blur-[120px] animate-pulse-slow opacity-60"></div>
+        </div>
+        <div id="splash-content" class="relative z-10 text-center flex flex-col items-center opacity-0 transition-opacity duration-300">
+            <svg width="500" height="180" viewBox="0 0 500 180" class="overflow-visible">
+                <text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle" class="splash-title">Slate Note</text>
+            </svg>
+        </div>
+    </div>
+
+    <!-- キャンバス領域 -->
+    <div id="board-wrapper">
+        <div id="board-transform">
+            <div id="grid-overlay" class="grid-overlay"></div>
+            <canvas id="main-canvas" width="3840" height="2160"></canvas>
+            <div id="laser-dot" class="laser-pointer"></div>
+        </div>
+    </div>
+
+    <!-- タイマー表示本体 -->
+    <div id="main-timer-display" class="timer-display transition-colors">00:00</div>
+
+    <!-- 先生用メモウィンドウ -->
+    <div id="teacher-memo" class="memo-window teacher-ui" style="left: 60px; top: 100px;">
+        <div class="memo-header" id="memo-drag-handle">
+            <div class="flex items-center gap-2">
+                <i data-lucide="sticky-note" class="w-4 h-4"></i>
+                <span>教員用メモ (非公開)</span>
+            </div>
+            <button id="btn-close-memo" class="text-yellow-700 hover:text-yellow-900"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <div class="memo-content">
+            <textarea id="memo-textarea" class="memo-textarea" placeholder="ここに授業のメモなどを入力できます。&#10;この内容は生徒の拡張画面には表示されません。"></textarea>
+        </div>
+        <div class="memo-footer">
+            <button id="btn-load-memo" class="memo-btn flex items-center gap-1"><i data-lucide="upload" class="w-3 h-3"></i>.txt 読込</button>
+            <button id="btn-save-memo" class="memo-btn flex items-center gap-1"><i data-lucide="download" class="w-3 h-3"></i>.txt 保存</button>
+        </div>
+        <input type="file" id="memo-file-upload" accept=".txt" class="hidden">
+    </div>
+
+    <input type="file" id="image-upload" accept="image/*" class="hidden">
+
+    <!-- UI レイヤー (ドッキングヘッダー) -->
+    <div id="header-bar" class="fixed top-0 left-0 w-full pointer-events-none z-10 teacher-ui">
+        <header class="w-full bg-white/95 backdrop-blur-md border-b border-gray-200 px-4 py-2 flex items-center justify-between pointer-events-auto shadow-sm">
+            <!-- 左側：授業名 -->
+            <div class="flex items-center gap-3">
+                <div class="text-gray-400 hidden sm:block">
+                    <i data-lucide="book-open" class="w-5 h-5"></i>
+                </div>
+                <input type="text" id="lesson-title" value="無題の授業" class="bg-transparent border-b-2 border-transparent hover:border-gray-300 focus:border-blue-500 outline-none text-base sm:text-lg font-bold text-gray-800 transition-colors w-32 sm:w-56 px-1 py-0.5">
+            </div>
+
+            <!-- 中央：ページコントロール -->
+            <div class="flex items-center gap-1 bg-gray-50/80 p-1 rounded-lg border border-gray-100">
+                <button id="btn-prev-page" class="p-1.5 rounded-md hover:bg-white hover:shadow-sm text-gray-600 disabled:opacity-30 disabled:hover:bg-transparent transition-all" title="前のページ">
+                    <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                </button>
+                <span id="page-indicator" class="text-gray-700 text-sm font-bold min-w-[3.5rem] text-center font-noto">1 / 1</span>
+                <button id="btn-next-page" class="p-1.5 rounded-md hover:bg-white hover:shadow-sm text-gray-600 disabled:opacity-30 disabled:hover:bg-transparent transition-all" title="次のページ">
+                    <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                </button>
+                <div class="w-px h-5 bg-gray-300 mx-1"></div>
+                <button id="btn-add-page" class="p-1.5 rounded-md hover:bg-white hover:shadow-sm text-blue-600 transition-all" title="新しいページを追加">
+                    <i data-lucide="plus" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- 右側：システム操作 -->
+            <div class="flex items-center gap-1 sm:gap-2">
+                <!-- グリッド＆背景色 -->
+                <div class="flex bg-gray-50 rounded-lg border border-gray-100 p-1 hidden md:flex items-center">
+                    <div class="pl-2 pr-1 text-gray-400">
+                        <i data-lucide="grid-3x3" class="w-4 h-4"></i>
+                    </div>
+                    <select id="grid-selector" class="bg-transparent hover:bg-gray-200 border-none text-gray-700 text-xs font-medium rounded-md focus:ring-blue-500 block py-1.5 px-1 outline-none cursor-pointer w-24">
+                        <option value="none">グリッドオフ</option>
+                        <option value="teacher">教員画面のみ</option>
+                        <option value="both">両方に表示</option>
+                    </select>
+                    
+                    <div class="w-px h-5 bg-gray-200 mx-1 self-center"></div>
+                    
+                    <select id="bg-selector" class="bg-transparent hover:bg-gray-200 border-none text-gray-700 text-xs font-medium rounded-md focus:ring-blue-500 block py-1.5 px-1 outline-none cursor-pointer">
+                        <option value="blackboard">緑黒板</option>
+                        <option value="black">ブラック</option>
+                        <option value="whiteboard">ホワイト</option>
+                    </select>
+                </div>
+                
+                <div class="w-px h-5 bg-gray-200 mx-0.5 hidden md:block"></div>
+                
+                <!-- タイマー -->
+                <button id="btn-open-timer" class="p-2 rounded-md hover:bg-amber-50 text-amber-600 transition-colors" title="タイマー">
+                    <i data-lucide="timer" class="w-5 h-5"></i>
+                </button>
+
+                <button id="btn-undo" class="p-2 rounded-md hover:bg-gray-100 text-gray-600 disabled:opacity-30 transition-colors hidden sm:block" title="元に戻す">
+                    <i data-lucide="undo-2" class="w-5 h-5"></i>
+                </button>
+                <button id="btn-redo" class="p-2 rounded-md hover:bg-gray-100 text-gray-600 disabled:opacity-30 transition-colors hidden sm:block" title="やり直し">
+                    <i data-lucide="redo-2" class="w-5 h-5"></i>
+                </button>
+                
+                <div class="w-px h-5 bg-gray-200 mx-0.5"></div>
+                
+                <button id="btn-projector" class="p-2 rounded-md hover:bg-blue-100 text-blue-600 transition-colors bg-blue-50" title="拡張画面（モニター）を開く">
+                    <i data-lucide="monitor-up" class="w-5 h-5"></i>
+                </button>
+
+                <!-- メモボタン -->
+                <button id="btn-memo" class="p-2 rounded-md hover:bg-yellow-100 text-yellow-600 transition-colors bg-yellow-50 ml-1" title="教員用メモを開く">
+                    <i data-lucide="sticky-note" class="w-5 h-5"></i>
+                </button>
+                
+                <!-- ファイル操作 -->
+                <div class="flex bg-slate-50 rounded-lg border border-slate-200 p-1 gap-0.5 ml-0.5">
+                    <button id="btn-save" class="p-1.5 rounded-md hover:bg-slate-200 text-slate-700 transition-colors" title="授業データを保存">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                    </button>
+                    <button id="btn-load" class="p-1.5 rounded-md hover:bg-slate-200 text-slate-700 transition-colors" title="授業データを開く">
+                        <i data-lucide="folder-open" class="w-4 h-4"></i>
+                    </button>
+                    <div class="w-px h-4 bg-slate-300 mx-0.5 self-center"></div>
+                    <button id="btn-export-img" class="p-1.5 rounded-md hover:bg-slate-200 text-slate-700 transition-colors" title="画像として出力">
+                        <i data-lucide="image-down" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+    </div>
+
+    <!-- ドッキングされたボトムバー (ツール) -->
+    <div id="bottom-bar" class="fixed bottom-0 left-0 w-full flex flex-col pointer-events-none z-20 teacher-ui">
+        <div id="submenu" class="w-full bg-white/95 backdrop-blur border-t border-gray-200 px-4 py-3 flex items-center justify-center gap-6 transition-all duration-200 opacity-0 translate-y-full pointer-events-auto">
+            <div id="color-panel" class="flex items-center gap-2"></div>
+            <div id="panel-divider" class="w-px h-8 bg-gray-200"></div>
+            <div id="size-panel" class="flex items-center gap-3 w-48">
+                <i data-lucide="circle" class="w-3 h-3 text-gray-400"></i>
+                <input type="range" id="size-slider" min="4" max="80" value="12">
+                <i data-lucide="circle" class="w-6 h-6 text-gray-400"></i>
+            </div>
+            <div id="stamp-panel" class="hidden flex items-center gap-2">
+                <button class="stamp-btn px-4 py-2 border border-gray-200 rounded-lg text-sm font-bold text-red-500 hover:bg-red-50 active" data-stamp="めあて">めあて</button>
+                <button class="stamp-btn px-4 py-2 border border-gray-200 rounded-lg text-sm font-bold text-blue-500 hover:bg-blue-50 active" data-stamp="まとめ">まとめ</button>
+                <button class="stamp-btn px-4 py-2 border border-gray-200 rounded-lg text-sm font-bold text-yellow-500 hover:bg-yellow-50" data-stamp="ポイント">ポイント</button>
+                <button class="stamp-btn p-2 border border-gray-200 rounded-lg hover:bg-yellow-50 text-yellow-500" data-stamp="星"><i data-lucide="star" class="w-5 h-5 fill-current"></i></button>
+            </div>
+        </div>
+        
+        <div class="w-full bg-white border-t border-gray-200 p-2 flex justify-center gap-2 shadow-[0_-4px_10px_-2px_rgba(0,0,0,0.05)] pointer-events-auto">
+            <button class="tool-btn active" data-tool="chalk" title="チョーク"><i data-lucide="pencil" class="w-6 h-6"></i></button>
+            <button class="tool-btn" data-tool="pen" title="マーカーペン"><i data-lucide="pen-tool" class="w-6 h-6"></i></button>
+            <button class="tool-btn" data-tool="eraser" title="消しゴム"><i data-lucide="eraser" class="w-6 h-6"></i></button>
+            <div class="w-px h-8 bg-gray-200 self-center mx-1"></div>
+            <button class="tool-btn danger" id="btn-clear-all" title="すべて消去"><i data-lucide="trash-2" class="w-6 h-6"></i></button>
+            <div class="w-px h-8 bg-gray-200 self-center mx-2"></div>
+            <button class="tool-btn" data-tool="select" title="移動 / 拡大縮小"><i data-lucide="hand" class="w-6 h-6"></i></button>
+            <button class="tool-btn text-red-500 hover:bg-red-50 hover:text-red-600" data-tool="laser" title="レーザーポインター"><i data-lucide="navigation" class="w-6 h-6"></i></button>
+            <div class="w-px h-8 bg-gray-200 self-center mx-2"></div>
+            <button class="tool-btn" data-tool="image" title="画像挿入"><i data-lucide="image" class="w-6 h-6"></i></button>
+            <button class="tool-btn" data-tool="stamp" title="磁石スタンプ"><i data-lucide="magnet" class="w-6 h-6"></i></button>
+        </div>
+    </div>
+
+    <!-- --- カスタムダイアログ群 --- -->
+
+    <!-- モニター選択モーダル -->
+    <div id="monitor-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center opacity-0 pointer-events-none transition-opacity duration-300 teacher-ui">
+        <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl mx-4 transform scale-95 transition-transform duration-300" id="monitor-modal-content">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="bg-blue-50 p-2 rounded-xl text-blue-600"><i data-lucide="monitor" class="w-6 h-6"></i></div>
+                <h3 class="text-lg font-bold text-gray-800">プロジェクター画面の検出</h3>
+            </div>
+            <p class="text-gray-500 text-sm mb-6 leading-relaxed">自動検出が制限されました。拡張画面の位置を以下から選択してください。</p>
+            <div class="flex flex-col gap-2.5 mb-6" id="monitor-options"></div>
+            <div class="flex justify-end"><button id="btn-close-monitor" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold rounded-xl text-sm transition-colors">キャンセル</button></div>
+        </div>
+    </div>
+
+    <!-- 全消去確認モーダル -->
+    <div id="clear-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center opacity-0 pointer-events-none transition-opacity duration-300 teacher-ui">
+        <div class="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl mx-4 transform scale-95 transition-transform duration-300" id="clear-modal-content">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="bg-red-50 p-2 rounded-xl text-red-600"><i data-lucide="alert-triangle" class="w-6 h-6"></i></div>
+                <h3 class="text-lg font-bold text-gray-800">黒板をきれいにしますか？</h3>
+            </div>
+            <p class="text-gray-600 text-sm mb-6">現在のページの板書がすべて消去されます。（Undoボタンで元に戻せます）</p>
+            <div class="flex justify-end gap-3">
+                <button id="btn-cancel-clear" class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold rounded-xl text-sm transition-colors">キャンセル</button>
+                <button id="btn-confirm-clear" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl text-sm transition-colors shadow-sm shadow-red-200">全消去する</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- タイマー設定モーダル -->
+    <div id="timer-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center opacity-0 pointer-events-none transition-opacity duration-300 teacher-ui">
+        <div class="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl mx-4 transform scale-95 transition-transform duration-300" id="timer-modal-content">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-3">
+                    <div class="bg-amber-50 p-2 rounded-xl text-amber-600"><i data-lucide="timer" class="w-6 h-6"></i></div>
+                    <h3 class="text-lg font-bold text-gray-800">タイマー設定</h3>
+                </div>
+                <span class="text-xs bg-slate-100 text-slate-500 px-2 py-1 rounded font-bold">教員専用</span>
+            </div>
+            
+            <div class="mb-5">
+                <div class="text-xs font-bold text-gray-500 mb-2">タイマーの大きさ</div>
+                <div class="flex gap-2">
+                    <button class="timer-size-btn flex-1 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold rounded-lg transition-colors" data-size="small">小</button>
+                    <button class="timer-size-btn flex-1 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold rounded-lg transition-colors" data-size="medium">中</button>
+                    <button class="timer-size-btn flex-1 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold rounded-lg transition-colors" data-size="large">大</button>
+                </div>
+                <p class="text-[10px] text-slate-400 mt-1.5">※タイマー本体をドラッグして移動できます</p>
+            </div>
+
+            <div class="text-xs font-bold text-gray-500 mb-2">残り時間</div>
+            <div class="flex justify-center items-center gap-2 mb-5 font-noto text-5xl font-bold text-slate-800 bg-slate-50 rounded-xl py-2">
+                <div class="flex flex-col items-center">
+                    <button class="timer-adj text-slate-400 hover:text-amber-500 transition-colors" data-adj="60"><i data-lucide="chevron-up" class="w-8 h-8"></i></button>
+                    <span id="timer-m" class="w-20 text-center tabular-nums">05</span>
+                    <button class="timer-adj text-slate-400 hover:text-amber-500 transition-colors" data-adj="-60"><i data-lucide="chevron-down" class="w-8 h-8"></i></button>
+                </div>
+                <span class="text-slate-400 mb-2">:</span>
+                <div class="flex flex-col items-center">
+                    <button class="timer-adj text-slate-400 hover:text-amber-500 transition-colors" data-adj="10"><i data-lucide="chevron-up" class="w-8 h-8"></i></button>
+                    <span id="timer-s" class="w-20 text-center tabular-nums">00</span>
+                    <button class="timer-adj text-slate-400 hover:text-amber-500 transition-colors" data-adj="-10"><i data-lucide="chevron-down" class="w-8 h-8"></i></button>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-3 gap-2 mb-6">
+                <button class="timer-set py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold rounded-lg transition-colors" data-val="60">1分</button>
+                <button class="timer-set py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold rounded-lg transition-colors" data-val="180">3分</button>
+                <button class="timer-set py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold rounded-lg transition-colors" data-val="300">5分</button>
+                <button class="timer-set py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold rounded-lg transition-colors" data-val="600">10分</button>
+                <button class="timer-set py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold rounded-lg transition-colors" data-val="900">15分</button>
+                <button class="timer-set py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold rounded-lg transition-colors" data-val="1200">20分</button>
+            </div>
+
+            <div class="flex justify-between gap-3 pt-4 border-t border-slate-100">
+                <button id="btn-timer-reset" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-xl text-sm transition-colors">リセット</button>
+                <div class="flex gap-2">
+                    <button id="btn-close-timer" class="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 font-bold rounded-xl text-sm transition-colors">閉じる</button>
+                    <button id="btn-timer-start" class="px-6 py-2 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-sm transition-colors shadow-sm shadow-amber-200">スタート</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const isStudentMode = urlParams.get('mode') === 'student';
+        const syncChannel = new BroadcastChannel('slate_note_sync');
+
+        if (isStudentMode) {
+            document.querySelectorAll('.teacher-ui').forEach(el => el.classList.add('student-mode-ui'));
+            document.getElementById('board-wrapper').style.pointerEvents = 'none';
+        }
+
+        lucide.createIcons();
+        const VIRTUAL_WIDTH = 3840; 
+        const VIRTUAL_HEIGHT = 2160;
+        const palettes = {
+            dark: ['#ffffff', '#fcd34d', '#fca5a5', '#93c5fd', '#86efac'],
+            light: ['#1f2937', '#ef4444', '#3b82f6', '#22c55e', '#eab308']
+        };
+
+        const state = {
+            pages: [],
+            currentPageIndex: 0,
+            tool: 'chalk',
+            color: palettes.dark[0],
+            size: 12,
+            stamp: 'めあて',
+            bgType: 'blackboard',
+            zoom: 1,
+            pan: { x: 0, y: 0 },
+            selectedItem: null,
+            gridMode: 'none' 
+        };
+
+        let timerState = {
+            x: 82, 
+            y: 10, 
+            size: 'medium' 
+        };
+
+        const interactionState = { mode: 'none', target: null, offsetX: 0, offsetY: 0, initialWidth: 0, initialScale: 1, startDist: 0 };
+        const imageCache = new Map();
+
+        function createPage() {
+            return { id: 'page-' + Date.now() + Math.random().toString(36).substr(2, 9), history: [], redoStack: [] };
+        }
+        state.pages.push(createPage());
+
+        const body = document.getElementById('app-body');
+        const boardWrapper = document.getElementById('board-wrapper');
+        const boardTransform = document.getElementById('board-transform');
+        const canvas = document.getElementById('main-canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        
+        const btnPrev = document.getElementById('btn-prev-page');
+        const btnNext = document.getElementById('btn-next-page');
+        const btnAdd = document.getElementById('btn-add-page');
+        const pageIndicator = document.getElementById('page-indicator');
+        const btnUndo = document.getElementById('btn-undo');
+        const btnRedo = document.getElementById('btn-redo');
+        const bgSelector = document.getElementById('bg-selector');
+        const toolBtns = document.querySelectorAll('.tool-btn');
+        const submenu = document.getElementById('submenu');
+        const colorPanel = document.getElementById('color-panel');
+        const sizePanel = document.getElementById('size-panel');
+        const stampPanel = document.getElementById('stamp-panel');
+        const panelDivider = document.getElementById('panel-divider');
+        const sizeSlider = document.getElementById('size-slider');
+        const stampBtns = document.querySelectorAll('.stamp-btn');
+        const imageUpload = document.getElementById('image-upload');
+        const lessonTitleInput = document.getElementById('lesson-title');
+        
+        const btnSave = document.getElementById('btn-save');
+        const btnLoad = document.getElementById('btn-load');
+        const btnProjector = document.getElementById('btn-projector');
+        const monitorModal = document.getElementById('monitor-modal');
+        const monitorModalContent = document.getElementById('monitor-modal-content');
+        const monitorOptionsContainer = document.getElementById('monitor-options');
+        const btnCloseMonitor = document.getElementById('btn-close-monitor');
+        
+        const gridSelector = document.getElementById('grid-selector');
+        const btnClearAll = document.getElementById('btn-clear-all');
+        const btnExportImg = document.getElementById('btn-export-img');
+        const laserDot = document.getElementById('laser-dot');
+        const mainTimerDisplay = document.getElementById('main-timer-display');
+        const btnOpenTimer = document.getElementById('btn-open-timer');
+
+        // メモ機能用DOM
+        const teacherMemo = document.getElementById('teacher-memo');
+        const memoDragHandle = document.getElementById('memo-drag-handle');
+        const memoTextarea = document.getElementById('memo-textarea');
+        const btnMemo = document.getElementById('btn-memo');
+        const btnCloseMemo = document.getElementById('btn-close-memo');
+        const btnLoadMemo = document.getElementById('btn-load-memo');
+        const btnSaveMemo = document.getElementById('btn-save-memo');
+        const memoFileUpload = document.getElementById('memo-file-upload');
+
+        function updatePageTitle() {
+            const title = lessonTitleInput.value.trim() || '無題の授業';
+            document.title = isStudentMode ? `${title} - 拡張画面` : `${title} - Slate Note`;
+        }
+        if(!isStudentMode) lessonTitleInput.addEventListener('input', updatePageTitle);
+
+        async function initApp() {
+            updatePageTitle();
+
+            const initialZoom = Math.min(window.innerWidth / VIRTUAL_WIDTH, window.innerHeight / VIRTUAL_HEIGHT) * 0.95;
+            state.zoom = Math.max(initialZoom, 0.2);
+            state.pan.x = (window.innerWidth - VIRTUAL_WIDTH * state.zoom) / 2;
+            state.pan.y = (window.innerHeight - VIRTUAL_HEIGHT * state.zoom) / 2;
+            
+            updateTransform();
+            
+            if (!isStudentMode) {
+                renderColorPalette();
+                updateUI();
+                updateHistoryButtons();
+                applyTimerState(); 
+                setupTimerDrag();  
+                setupMemoDrag(); // メモのドラッグ設定
+                
+                mainTimerDisplay.style.pointerEvents = 'auto';
+                mainTimerDisplay.style.cursor = 'pointer';
+                mainTimerDisplay.title = 'タイマー設定を開く';
+                mainTimerDisplay.addEventListener('click', (e) => {
+                    // ドラッグでなかった場合のみクリックとして扱う（setupTimerDrag内に制御あり）
+                });
+            }
+
+            try { await document.fonts.ready; } catch (e) {}
+
+            setTimeout(() => {
+                const splash = document.getElementById('splash');
+                const content = document.getElementById('splash-content');
+                content.style.opacity = '1';
+                splash.classList.add('is-loaded');
+
+                setTimeout(() => {
+                    splash.style.opacity = '0';
+                    splash.style.transform = 'scale(1.05)';
+                    setTimeout(() => {
+                        splash.remove();
+                        if (isStudentMode) {
+                            syncChannel.postMessage({ type: 'READY' });
+                        } else {
+                            broadcastFullState(); 
+                        }
+                    }, 700);
+                }, 2200);
+            }, 100);
+        }
+
+        // --- 教員メモ機能 ---
+        function setupMemoDrag() {
+            if (isStudentMode) return;
+
+            btnMemo.addEventListener('click', () => {
+                teacherMemo.classList.toggle('visible');
+            });
+            btnCloseMemo.addEventListener('click', () => {
+                teacherMemo.classList.remove('visible');
+            });
+
+            let memoDrag = { active: false, startX: 0, startY: 0, initLeft: 0, initTop: 0 };
+
+            memoDragHandle.addEventListener('pointerdown', (e) => {
+                memoDrag.active = true;
+                memoDrag.startX = e.clientX;
+                memoDrag.startY = e.clientY;
+                const rect = teacherMemo.getBoundingClientRect();
+                memoDrag.initLeft = rect.left;
+                memoDrag.initTop = rect.top;
+                
+                memoDragHandle.style.cursor = 'grabbing';
+                memoDragHandle.setPointerCapture(e.pointerId);
+                e.preventDefault();
+            });
+
+            memoDragHandle.addEventListener('pointermove', (e) => {
+                if (!memoDrag.active) return;
+                const dx = e.clientX - memoDrag.startX;
+                const dy = e.clientY - memoDrag.startY;
+                
+                let newLeft = memoDrag.initLeft + dx;
+                let newTop = memoDrag.initTop + dy;
+                
+                newLeft = Math.max(0, Math.min(newLeft, window.innerWidth - teacherMemo.offsetWidth));
+                newTop = Math.max(0, Math.min(newTop, window.innerHeight - teacherMemo.offsetHeight));
+                
+                teacherMemo.style.left = `${newLeft}px`;
+                teacherMemo.style.top = `${newTop}px`;
+            });
+
+            memoDragHandle.addEventListener('pointerup', (e) => {
+                if (!memoDrag.active) return;
+                memoDrag.active = false;
+                memoDragHandle.style.cursor = 'grab';
+                memoDragHandle.releasePointerCapture(e.pointerId);
+            });
+
+            // txt出力
+            btnSaveMemo.addEventListener('click', () => {
+                const text = memoTextarea.value;
+                const blob = new Blob([text], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                const dateStr = new Date().toLocaleDateString('ja-JP').replace(/\//g, '');
+                a.download = `授業メモ_${dateStr}.txt`;
+                a.click();
+                URL.revokeObjectURL(url);
+            });
+
+            // txt入力
+            btnLoadMemo.addEventListener('click', () => {
+                memoFileUpload.click();
+            });
+
+            memoFileUpload.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    memoTextarea.value = event.target.result;
+                };
+                reader.readAsText(file);
+                e.target.value = '';
+            });
+        }
+
+
+        function updateGridDisplay() {
+            if (state.gridMode === 'both') {
+                body.classList.add('show-grid');
+            } else if (state.gridMode === 'teacher' && !isStudentMode) {
+                body.classList.add('show-grid');
+            } else {
+                body.classList.remove('show-grid');
+            }
+        }
+
+        function applyTimerState() {
+            mainTimerDisplay.style.left = `${timerState.x}vw`;
+            mainTimerDisplay.style.top = `${timerState.y}vh`;
+            
+            mainTimerDisplay.classList.remove('timer-size-small', 'timer-size-medium', 'timer-size-large');
+            mainTimerDisplay.classList.add(`timer-size-${timerState.size}`);
+
+            if (!isStudentMode) {
+                document.querySelectorAll('.timer-size-btn').forEach(btn => {
+                    if (btn.dataset.size === timerState.size) {
+                        btn.classList.add('ring-2', 'ring-amber-400', 'bg-amber-50', 'text-amber-700');
+                    } else {
+                        btn.classList.remove('ring-2', 'ring-amber-400', 'bg-amber-50', 'text-amber-700');
+                    }
+                });
+            }
+        }
+
+        function broadcastFullState() {
+            if (isStudentMode) return;
+            syncChannel.postMessage({
+                type: 'SYNC_FULL_STATE',
+                state: {
+                    pages: state.pages,
+                    currentPageIndex: state.currentPageIndex,
+                    bgType: state.bgType,
+                    zoom: state.zoom,
+                    pan: state.pan,
+                    gridMode: state.gridMode,
+                    timerState: timerState
+                },
+                title: lessonTitleInput.value
+            });
+        }
+
+        function broadcastTransform() {
+            if (isStudentMode) return;
+            syncChannel.postMessage({ type: 'TRANSFORM', zoom: state.zoom, pan: state.pan });
+        }
+
+        syncChannel.onmessage = async (e) => {
+            const data = e.data;
+
+            if (!isStudentMode && data.type === 'READY') {
+                broadcastFullState();
+                syncChannel.postMessage({ type: 'SYNC_TIMER', visible: timerVisible, time: timerSec, timerState: timerState });
+                return;
+            }
+
+            if (isStudentMode) {
+                if (data.type === 'SYNC_FULL_STATE') {
+                    state.pages = data.state.pages;
+                    state.currentPageIndex = data.state.currentPageIndex;
+                    state.zoom = data.state.zoom;
+                    state.pan = data.state.pan;
+                    state.gridMode = data.state.gridMode;
+                    
+                    if (data.state.timerState) {
+                        timerState = data.state.timerState;
+                        applyTimerState();
+                    }
+                    
+                    if (state.bgType !== data.state.bgType) {
+                        state.bgType = data.state.bgType;
+                        body.className = '';
+                        body.classList.add(`board-${state.bgType}`);
+                    }
+                    updateGridDisplay();
+                    
+                    if (data.title) {
+                        lessonTitleInput.value = data.title;
+                        updatePageTitle();
+                    }
+                    updateTransform();
+                    await redrawAll();
+                } else if (data.type === 'TRANSFORM') {
+                    state.zoom = data.zoom;
+                    state.pan = data.pan;
+                    updateTransform();
+                } else if (data.type === 'DRAW_START') {
+                    currentStroke = data.stroke;
+                } else if (data.type === 'DRAW_MOVE') {
+                    if (currentStroke) {
+                        currentStroke.points.push(data.pos);
+                        drawIncremental(ctx, currentStroke);
+                    }
+                } else if (data.type === 'LASER_MOVE') {
+                    if (data.active) {
+                        laserDot.classList.add('active');
+                        laserDot.style.left = `${data.pos.x}px`;
+                        laserDot.style.top = `${data.pos.y}px`;
+                    } else {
+                        laserDot.classList.remove('active');
+                    }
+                } else if (data.type === 'SYNC_TIMER_STATE') {
+                    timerState = data.timerState;
+                    applyTimerState();
+                } else if (data.type === 'SYNC_TIMER') {
+                    if (data.visible) {
+                        mainTimerDisplay.classList.add('visible');
+                        updateTimerDisplay(data.time);
+                    } else {
+                        mainTimerDisplay.classList.remove('visible');
+                    }
+                }
+            }
+        };
+
+        let timerInterval = null;
+        let timerSec = 300; 
+        let timerVisible = false;
+        let isTimerRunning = false;
+
+        const timerModal = document.getElementById('timer-modal');
+        const timerModalContent = document.getElementById('timer-modal-content');
+        const timerM = document.getElementById('timer-m');
+        const timerS = document.getElementById('timer-s');
+        const btnTimerStart = document.getElementById('btn-timer-start');
+
+        function formatTimerStr(sec) {
+            const m = Math.floor(Math.abs(sec) / 60);
+            const s = Math.abs(sec) % 60;
+            const sign = sec < 0 ? "-" : "";
+            return `${sign}${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function updateTimerUI() {
+            timerM.textContent = Math.floor(Math.abs(timerSec) / 60).toString().padStart(2, '0');
+            timerS.textContent = (Math.abs(timerSec) % 60).toString().padStart(2, '0');
+        }
+
+        function updateTimerDisplay(sec) {
+            mainTimerDisplay.textContent = formatTimerStr(sec);
+            mainTimerDisplay.classList.remove('time-up', 'text-amber-400', 'text-red-500');
+            if (sec <= 0) mainTimerDisplay.classList.add('time-up');
+            else if (sec <= 10) mainTimerDisplay.classList.add('text-red-500'); 
+            else if (sec <= 60) mainTimerDisplay.classList.add('text-amber-400');
+        }
+
+        function setupTimerDrag() {
+            let drag = { active: false, startX: 0, startY: 0, initLeft: 0, initTop: 0, moved: false };
+
+            mainTimerDisplay.style.cursor = 'grab';
+
+            mainTimerDisplay.addEventListener('pointerdown', (e) => {
+                drag.active = true;
+                drag.moved = false;
+                drag.startX = e.clientX;
+                drag.startY = e.clientY;
+                const rect = mainTimerDisplay.getBoundingClientRect();
+                drag.initLeft = rect.left;
+                drag.initTop = rect.top;
+                
+                mainTimerDisplay.style.cursor = 'grabbing';
+                mainTimerDisplay.setPointerCapture(e.pointerId);
+                e.preventDefault();
+            });
+
+            mainTimerDisplay.addEventListener('pointermove', (e) => {
+                if (!drag.active) return;
+                const dx = e.clientX - drag.startX;
+                const dy = e.clientY - drag.startY;
+                if (Math.abs(dx) > 5 || Math.abs(dy) > 5) drag.moved = true;
+                
+                if (drag.moved) {
+                    let newLeft = drag.initLeft + dx;
+                    let newTop = drag.initTop + dy;
+                    
+                    newLeft = Math.max(0, Math.min(newLeft, window.innerWidth - mainTimerDisplay.offsetWidth));
+                    newTop = Math.max(0, Math.min(newTop, window.innerHeight - mainTimerDisplay.offsetHeight));
+                    
+                    timerState.x = (newLeft / window.innerWidth) * 100;
+                    timerState.y = (newTop / window.innerHeight) * 100;
+                    
+                    applyTimerState();
+                    syncChannel.postMessage({ type: 'SYNC_TIMER_STATE', timerState });
+                }
+            });
+
+            mainTimerDisplay.addEventListener('pointerup', (e) => {
+                if (!drag.active) return;
+                drag.active = false;
+                mainTimerDisplay.style.cursor = 'grab';
+                mainTimerDisplay.releasePointerCapture(e.pointerId);
+                
+                if (!drag.moved) {
+                    timerModal.classList.remove('opacity-0', 'pointer-events-none');
+                    timerModalContent.classList.remove('scale-95');
+                    timerModalContent.classList.add('scale-100');
+                }
+            });
+        }
+
+        if (!isStudentMode) {
+            btnOpenTimer.addEventListener('click', () => {
+                timerModal.classList.remove('opacity-0', 'pointer-events-none');
+                timerModalContent.classList.remove('scale-95');
+                timerModalContent.classList.add('scale-100');
+            });
+            document.getElementById('btn-close-timer').addEventListener('click', () => {
+                timerModal.classList.add('opacity-0', 'pointer-events-none');
+                timerModalContent.classList.remove('scale-100');
+                timerModalContent.classList.add('scale-95');
+            });
+
+            document.querySelectorAll('.timer-size-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    timerState.size = btn.dataset.size;
+                    applyTimerState();
+                    syncChannel.postMessage({ type: 'SYNC_TIMER_STATE', timerState });
+                });
+            });
+
+            document.querySelectorAll('.timer-adj').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (isTimerRunning) return;
+                    timerSec = Math.max(0, timerSec + parseInt(btn.dataset.adj));
+                    updateTimerUI();
+                    if (timerVisible) {
+                        updateTimerDisplay(timerSec);
+                        syncChannel.postMessage({ type: 'SYNC_TIMER', visible: true, time: timerSec });
+                    }
+                });
+            });
+            
+            document.querySelectorAll('.timer-set').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (isTimerRunning) return;
+                    timerSec = parseInt(btn.dataset.val);
+                    updateTimerUI();
+                    if (timerVisible) {
+                        updateTimerDisplay(timerSec);
+                        syncChannel.postMessage({ type: 'SYNC_TIMER', visible: true, time: timerSec });
+                    }
+                });
+            });
+
+            document.getElementById('btn-timer-reset').addEventListener('click', () => {
+                clearInterval(timerInterval);
+                isTimerRunning = false;
+                timerSec = 300; 
+                timerVisible = false;
+                mainTimerDisplay.classList.remove('visible');
+                btnTimerStart.textContent = 'スタート';
+                btnTimerStart.classList.replace('bg-red-500', 'bg-amber-500');
+                btnTimerStart.classList.replace('hover:bg-red-600', 'hover:bg-amber-600');
+                updateTimerUI();
+                syncChannel.postMessage({ type: 'SYNC_TIMER', visible: false, time: timerSec });
+            });
+
+            btnTimerStart.addEventListener('click', () => {
+                if (isTimerRunning) {
+                    clearInterval(timerInterval);
+                    isTimerRunning = false;
+                    btnTimerStart.textContent = '再開';
+                    btnTimerStart.classList.replace('bg-red-500', 'bg-amber-500');
+                    btnTimerStart.classList.replace('hover:bg-red-600', 'hover:bg-amber-600');
+                } else {
+                    isTimerRunning = true;
+                    timerVisible = true;
+                    btnTimerStart.textContent = '一時停止';
+                    btnTimerStart.classList.replace('bg-amber-500', 'bg-red-500');
+                    btnTimerStart.classList.replace('hover:bg-amber-600', 'hover:bg-red-600');
+                    
+                    mainTimerDisplay.classList.add('visible');
+                    updateTimerDisplay(timerSec);
+                    syncChannel.postMessage({ type: 'SYNC_TIMER', visible: true, time: timerSec });
+
+                    timerInterval = setInterval(() => {
+                        timerSec--;
+                        updateTimerUI();
+                        updateTimerDisplay(timerSec);
+                        
+                        syncChannel.postMessage({ type: 'SYNC_TIMER', visible: true, time: timerSec });
+                        
+                        if (timerSec <= 0) {
+                            clearInterval(timerInterval);
+                            isTimerRunning = false;
+                            btnTimerStart.textContent = '終了';
+                            btnTimerStart.classList.replace('bg-red-500', 'bg-amber-500');
+                            btnTimerStart.classList.replace('hover:bg-red-600', 'hover:bg-amber-600');
+                        }
+                    }, 1000);
+                }
+            });
+        }
+
+        const clearModal = document.getElementById('clear-modal');
+        const clearModalContent = document.getElementById('clear-modal-content');
+        
+        if (!isStudentMode) {
+            btnClearAll.addEventListener('click', () => {
+                clearModal.classList.remove('opacity-0', 'pointer-events-none');
+                clearModalContent.classList.remove('scale-95');
+                clearModalContent.classList.add('scale-100');
+            });
+            document.getElementById('btn-cancel-clear').addEventListener('click', () => {
+                clearModal.classList.add('opacity-0', 'pointer-events-none');
+                clearModalContent.classList.remove('scale-100');
+                clearModalContent.classList.add('scale-95');
+            });
+            document.getElementById('btn-confirm-clear').addEventListener('click', () => {
+                clearModal.classList.add('opacity-0', 'pointer-events-none');
+                clearModalContent.classList.remove('scale-100');
+                clearModalContent.classList.add('scale-95');
+                
+                const page = state.pages[state.currentPageIndex];
+                if (page.history.length > 0) {
+                    page.history = [];
+                    page.redoStack = [];
+                    redrawAll();
+                    updateHistoryButtons();
+                    broadcastFullState();
+                }
+            });
+        }
+
+        if (!isStudentMode) {
+            btnExportImg.addEventListener('click', () => {
+                const expCanvas = document.createElement('canvas');
+                expCanvas.width = VIRTUAL_WIDTH;
+                expCanvas.height = VIRTUAL_HEIGHT;
+                const expCtx = expCanvas.getContext('2d');
+                
+                if (state.bgType === 'blackboard') expCtx.fillStyle = '#1a3c34';
+                else if (state.bgType === 'black') expCtx.fillStyle = '#222222';
+                else expCtx.fillStyle = '#f8f9fa';
+                expCtx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+                
+                expCtx.drawImage(canvas, 0, 0);
+                
+                const dataUrl = expCanvas.toDataURL('image/png');
+                const a = document.createElement('a');
+                a.href = dataUrl;
+                const title = lessonTitleInput.value || '無題の授業';
+                a.download = `${title}_${state.currentPageIndex + 1}ページ.png`;
+                a.click();
+            });
+        }
+
+        function showMonitorModal() {
+            monitorModal.classList.remove('opacity-0', 'pointer-events-none');
+            monitorModalContent.classList.remove('scale-95');
+            monitorModalContent.classList.add('scale-100');
+        }
+        function hideMonitorModal() {
+            monitorModal.classList.add('opacity-0', 'pointer-events-none');
+            monitorModalContent.classList.remove('scale-100');
+            monitorModalContent.classList.add('scale-95');
+        }
+        if (btnCloseMonitor) btnCloseMonitor.addEventListener('click', hideMonitorModal);
+
+        if (!isStudentMode) {
+            document.getElementById('btn-projector').addEventListener('click', async () => {
+                const currentUrl = new URL(window.location.href);
+                currentUrl.searchParams.set('mode', 'student');
+
+                if ('getScreenDetails' in window) {
+                    try {
+                        const screenDetails = await window.getScreenDetails();
+                        const secondaryScreen = screenDetails.screens.find(s => !s.isPrimary);
+                        if (secondaryScreen) {
+                            window.open(currentUrl.toString(), '_blank', `left=${secondaryScreen.availLeft},top=${secondaryScreen.availTop},width=${secondaryScreen.availWidth},height=${secondaryScreen.availHeight},menubar=no,toolbar=no,location=no,status=no`);
+                            return;
+                        }
+                    } catch (err) { console.log('API fallback.'); }
+                }
+
+                monitorOptionsContainer.innerHTML = '';
+                const monitorSetups = [
+                    { name: '右側の画面 (プロジェクター)', desc: 'メイン画面の右に並んでいるディスプレイ', left: window.screen.width, top: 0 },
+                    { name: '左側の画面 (プロジェクター)', desc: 'メイン画面の左に並んでいるディスプレイ', left: -window.screen.width, top: 0 },
+                    { name: '同じ画面内に開く (別ウィンドウ)', desc: '手動で好きな位置に移動させたい場合', left: 100, top: 100, useDefaultSize: true }
+                ];
+                monitorSetups.forEach(setup => {
+                    const btn = document.createElement('button');
+                    btn.className = 'w-full text-left p-3.5 border border-slate-200 hover:border-blue-500 hover:bg-blue-50/50 rounded-xl transition-all flex items-center justify-between group';
+                    btn.onclick = () => {
+                        if (setup.useDefaultSize) {
+                            window.open(currentUrl.toString(), '_blank', 'width=1280,height=720,menubar=no,toolbar=no');
+                        } else {
+                            window.open(currentUrl.toString(), '_blank', `left=${setup.left},top=${setup.top},width=${window.screen.width},height=${window.screen.height},menubar=no,toolbar=no,location=no,status=no`);
+                        }
+                        hideMonitorModal();
+                    };
+                    btn.innerHTML = `<div><div class="font-bold text-gray-800 text-sm group-hover:text-blue-600">${setup.name}</div><div class="text-xs text-gray-400 mt-1">${setup.desc}</div></div><i data-lucide="chevron-right" class="w-4 h-4 text-gray-400 group-hover:text-blue-500"></i>`;
+                    monitorOptionsContainer.appendChild(btn);
+                });
+                lucide.createIcons();
+                showMonitorModal();
+            });
+        }
+
+        function drawSmoothLine(context, points, strokeSize) {
+            if (points.length < 2) return;
+            context.beginPath();
+            context.moveTo(points[0].x, points[0].y);
+            for (let i = 1; i < points.length - 1; i++) {
+                const xc = (points[i].x + points[i+1].x) / 2;
+                const yc = (points[i].y + points[i+1].y) / 2;
+                context.quadraticCurveTo(points[i].x, points[i].y, xc, yc);
+            }
+            context.lineTo(points[points.length-1].x, points[points.length-1].y);
+            context.stroke();
+        }
+
+        function drawIncremental(context, stroke) {
+            const points = stroke.points;
+            if (points.length < 2) return;
+
+            if (stroke.type === 'eraser') {
+                context.globalCompositeOperation = 'destination-out';
+                context.strokeStyle = 'rgba(0,0,0,1)';
+            } else {
+                context.globalCompositeOperation = 'source-over';
+                context.strokeStyle = stroke.color;
+            }
+
+            context.lineWidth = stroke.size;
+            context.lineCap = 'round';
+            context.lineJoin = 'round';
+
+            const len = points.length;
+            const p0 = len >= 3 ? points[len - 3] : points[len - 2];
+            const p1 = points[len - 2];
+            const p2 = points[len - 1];
+
+            if (stroke.type === 'chalk' || stroke.type === 'pen' || stroke.type === 'eraser') {
+                context.beginPath();
+                if (len >= 3) {
+                    const xc = (p0.x + p1.x) / 2;
+                    const yc = (p0.y + p1.y) / 2;
+                    context.moveTo(xc, yc);
+                    context.quadraticCurveTo(p1.x, p1.y, p2.x, p2.y);
+                } else {
+                    context.moveTo(p1.x, p1.y);
+                    context.lineTo(p2.x, p2.y);
+                }
+
+                if (stroke.type === 'chalk') {
+                    context.globalAlpha = 0.4;
+                    context.stroke();
+                    context.lineWidth = stroke.size * 0.6;
+                    context.globalAlpha = 0.7;
+                    context.stroke();
+                } else {
+                    context.globalAlpha = 1.0;
+                    context.stroke();
+                }
+
+                if (stroke.type === 'chalk') {
+                    context.globalAlpha = 0.6;
+                    context.fillStyle = stroke.color;
+                    const dx = p2.x - p1.x;
+                    const dy = p2.y - p1.y;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    const numParticles = Math.min(dist * stroke.size * 0.3, 300); 
+                    
+                    for (let i = 0; i < numParticles; i++) {
+                        const t = Math.random();
+                        const offsetRatio = (Math.random() + Math.random() + Math.random() - 1.5) * 0.8;
+                        const radiusOffset = offsetRatio * stroke.size;
+                        const angle = Math.atan2(dy, dx) + Math.PI/2;
+                        const nx = p1.x + dx * t + Math.cos(angle) * radiusOffset;
+                        const ny = p1.y + dy * t + Math.sin(angle) * radiusOffset;
+                        const pSize = Math.random() * 1.5 + 0.5;
+                        context.fillRect(nx, ny, pSize, pSize);
+                    }
+                }
+            }
+            context.globalCompositeOperation = 'source-over';
+            context.globalAlpha = 1.0;
+        }
+
+        function drawStampItem(context, stroke) {
+            context.save();
+            context.translate(stroke.x, stroke.y);
+            const scale = stroke.scale || 1;
+            context.scale(scale, scale); 
+            
+            if (['めあて', 'まとめ', 'ポイント'].includes(stroke.stampType)) {
+                const colors = { 'めあて': '#ef4444', 'まとめ': '#3b82f6', 'ポイント': '#eab308' };
+                context.fillStyle = colors[stroke.stampType];
+                context.strokeStyle = '#ffffff';
+                context.lineWidth = 4;
+                
+                context.beginPath();
+                context.roundRect(-70, -35, 140, 70, 12);
+                context.fill();
+                context.stroke();
+                
+                context.fillStyle = '#ffffff';
+                context.font = 'bold 28px "BIZ UDPGothic", sans-serif';
+                context.textAlign = 'center';
+                context.textBaseline = 'middle';
+                context.fillText(stroke.stampType, 0, 0);
+            } else if (stroke.stampType === '星') {
+                context.fillStyle = '#eab308';
+                context.strokeStyle = '#ffffff';
+                context.lineWidth = 3;
+                drawStar(context, 0, 0, 5, 40, 20);
+                context.fill();
+                context.stroke();
+            }
+            context.restore();
+        }
+
+        function drawStar(ctx, cx, cy, spikes, outerRadius, innerRadius) {
+            let rot = Math.PI / 2 * 3;
+            let x = cx;
+            let y = cy;
+            let step = Math.PI / spikes;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - outerRadius);
+            for (let i = 0; i < spikes; i++) {
+                x = cx + Math.cos(rot) * outerRadius; y = cy + Math.sin(rot) * outerRadius; ctx.lineTo(x, y); rot += step;
+                x = cx + Math.cos(rot) * innerRadius; y = cy + Math.sin(rot) * innerRadius; ctx.lineTo(x, y); rot += step;
+            }
+            ctx.lineTo(cx, cy - outerRadius);
+            ctx.closePath();
+        }
+
+        function drawImageItem(context, stroke) {
+            const img = imageCache.get(stroke.src);
+            if (img) {
+                const aspect = img.height / img.width;
+                const h = stroke.width * aspect;
+                context.save();
+                context.shadowColor = 'rgba(0,0,0,0.3)';
+                context.shadowBlur = 10;
+                context.shadowOffsetX = 2;
+                context.shadowOffsetY = 2;
+                context.fillStyle = '#ffffff';
+                context.fillRect(stroke.x - 5, stroke.y - 5, stroke.width + 10, h + 10);
+                context.shadowColor = 'transparent'; 
+                context.drawImage(img, stroke.x, stroke.y, stroke.width, h);
+                context.restore();
+            }
+        }
+
+        function drawFullStroke(context, stroke) {
+            if (stroke.type === 'stamp') return drawStampItem(context, stroke);
+            if (stroke.type === 'image') return drawImageItem(context, stroke);
+            if (stroke.points.length < 2) return;
+            
+            if (stroke.type === 'eraser') {
+                context.globalCompositeOperation = 'destination-out';
+                context.strokeStyle = 'rgba(0,0,0,1)';
+            } else {
+                context.globalCompositeOperation = 'source-over';
+                context.strokeStyle = stroke.color;
+            }
+
+            context.lineWidth = stroke.size;
+            context.lineCap = 'round';
+            context.lineJoin = 'round';
+
+            if (stroke.type === 'chalk') {
+                context.globalAlpha = 0.4;
+                drawSmoothLine(context, stroke.points, stroke.size);
+                context.lineWidth = stroke.size * 0.6;
+                context.globalAlpha = 0.7;
+                drawSmoothLine(context, stroke.points, stroke.size * 0.6);
+                context.globalAlpha = 0.6;
+                context.fillStyle = stroke.color;
+                for (let i = 1; i < stroke.points.length; i++) {
+                    const p1 = stroke.points[i-1];
+                    const p2 = stroke.points[i];
+                    const dx = p2.x - p1.x;
+                    const dy = p2.y - p1.y;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    const numParticles = Math.min(dist * stroke.size * 0.3, 300); 
+                    for (let j = 0; j < numParticles; j++) {
+                        const t = Math.random();
+                        const offsetRatio = (Math.random() + Math.random() + Math.random() - 1.5) * 0.8;
+                        const radiusOffset = offsetRatio * stroke.size;
+                        const angle = Math.atan2(dy, dx) + Math.PI/2;
+                        const nx = p1.x + dx * t + Math.cos(angle) * radiusOffset;
+                        const ny = p1.y + dy * t + Math.sin(angle) * radiusOffset;
+                        const pSize = Math.random() * 1.5 + 0.5;
+                        context.fillRect(nx, ny, pSize, pSize);
+                    }
+                }
+            } else {
+                context.globalAlpha = 1.0;
+                drawSmoothLine(context, stroke.points, stroke.size);
+            }
+            context.globalCompositeOperation = 'source-over';
+            context.globalAlpha = 1.0;
+        }
+
+        function drawSelectionBox(context, item) {
+            if (isStudentMode) return; 
+            context.save();
+            context.strokeStyle = '#3b82f6';
+            context.lineWidth = Math.max(2, 4 / state.zoom);
+            context.setLineDash([10 / state.zoom, 10 / state.zoom]);
+            
+            let bx, by, bw, bh;
+            if (item.type === 'image') {
+                const img = imageCache.get(item.src);
+                if (img) { bh = item.width * (img.height / img.width); bx = item.x; by = item.y; bw = item.width; }
+            } else if (item.type === 'stamp') {
+                const scale = item.scale || 1;
+                if (['めあて', 'まとめ', 'ポイント'].includes(item.stampType)) {
+                    bw = 140 * scale; bh = 70 * scale; bx = item.x - bw/2; by = item.y - bh/2;
+                } else if (item.stampType === '星') {
+                    bw = 80 * scale; bh = 80 * scale; bx = item.x - bw/2; by = item.y - bh/2;
+                }
+            }
+
+            if (bw && bh) {
+                const p = 10 / state.zoom;
+                context.strokeRect(bx - p, by - p, bw + p*2, bh + p*2);
+                context.setLineDash([]);
+                context.fillStyle = '#ffffff';
+                context.strokeStyle = '#3b82f6';
+                const hw = Math.max(16, 24 / state.zoom);
+                context.fillRect(bx + bw + p - hw/2, by + bh + p - hw/2, hw, hw);
+                context.strokeRect(bx + bw + p - hw/2, by + bh + p - hw/2, hw, hw);
+            }
+            context.restore();
+        }
+
+        function checkHitTest(x, y) {
+            const page = state.pages[state.currentPageIndex];
+            if (state.selectedItem) {
+                const item = state.selectedItem;
+                let bx, by, bw, bh;
+                if (item.type === 'image') {
+                    const img = imageCache.get(item.src);
+                    if (img) { bh = item.width * (img.height / img.width); bx = item.x; by = item.y; bw = item.width; }
+                } else if (item.type === 'stamp') {
+                    const scale = item.scale || 1;
+                    if (['めあて', 'まとめ', 'ポイント'].includes(item.stampType)) {
+                        bw = 140 * scale; bh = 70 * scale; bx = item.x - bw/2; by = item.y - bh/2;
+                    } else if (item.stampType === '星') {
+                        bw = 80 * scale; bh = 80 * scale; bx = item.x - bw/2; by = item.y - bh/2;
+                    }
+                }
+                if (bw && bh) {
+                    const p = 10 / state.zoom;
+                    const hw = Math.max(20, 30 / state.zoom); 
+                    if (Math.abs(x - (bx + bw + p)) <= hw && Math.abs(y - (by + bh + p)) <= hw) return { item, type: 'resize' };
+                }
+            }
+
+            for (let i = page.history.length - 1; i >= 0; i--) {
+                const item = page.history[i];
+                if (item.type === 'image') {
+                    const img = imageCache.get(item.src);
+                    if (!img) continue;
+                    const h = item.width * (img.height / img.width);
+                    if (x >= item.x && x <= item.x + item.width && y >= item.y && y <= item.y + h) return { item, index: i, type: 'body' };
+                } else if (item.type === 'stamp') {
+                    const scale = item.scale || 1;
+                    let w, h, ox, oy;
+                    if (['めあて', 'まとめ', 'ポイント'].includes(item.stampType)) {
+                        w = 140 * scale; h = 70 * scale; ox = item.x - w/2; oy = item.y - h/2;
+                    } else if (item.stampType === '星') {
+                        w = 80 * scale; h = 80 * scale; ox = item.x - w/2; oy = item.y - h/2;
+                    }
+                    if (w && h && x >= ox && x <= ox + w && y >= oy && y <= oy + h) return { item, index: i, type: 'body' };
+                }
+            }
+            return null;
+        }
+
+        async function ensureImagesLoaded(history) {
+            const promises = history
+                .filter(item => item.type === 'image' && !imageCache.has(item.src))
+                .map(item => {
+                    return new Promise((resolve) => {
+                        const img = new Image();
+                        img.onload = () => { imageCache.set(item.src, img); resolve(); };
+                        img.src = item.src;
+                    });
+                });
+            await Promise.all(promises);
+        }
+
+        async function redrawAll() {
+            const page = state.pages[state.currentPageIndex];
+            await ensureImagesLoaded(page.history);
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (const stroke of page.history) { drawFullStroke(ctx, stroke); }
+            if (state.tool === 'select' && state.selectedItem) { drawSelectionBox(ctx, state.selectedItem); }
+            
+            if (!isStudentMode) updateHistoryButtons();
+        }
+
+        // --- ポインター（タッチ/マウス）イベント処理 ---
+        let activePointers = new Map();
+        let currentStroke = null;
+        let isPinching = false;
+        let initialPinchDist = 0, initialZoom = 1, initialPan = { x: 0, y: 0 }, initialPinchCenter = { x: 0, y: 0 };
+
+        function getCanvasPos(clientX, clientY) {
+            const rect = boardWrapper.getBoundingClientRect();
+            return { x: (clientX - rect.left - state.pan.x) / state.zoom, y: (clientY - rect.top - state.pan.y) / state.zoom };
+        }
+
+        function getPinchInfo(pointersMap) {
+            const pts = Array.from(pointersMap.values());
+            if (pts.length < 2) return null;
+            return {
+                dist: Math.sqrt(Math.pow(pts[0].clientX - pts[1].clientX, 2) + Math.pow(pts[0].clientY - pts[1].clientY, 2)),
+                center: { x: (pts[0].clientX + pts[1].clientX) / 2, y: (pts[0].clientY + pts[1].clientY) / 2 }
+            };
+        }
+
+        boardWrapper.addEventListener('pointerdown', (e) => {
+            if (isStudentMode || e.target.closest('.teacher-ui') || e.target.closest('#teacher-memo')) return;
+            
+            activePointers.set(e.pointerId, e);
+
+            if (activePointers.size === 2) {
+                isPinching = true; currentStroke = null; interactionState.mode = 'none';
+                const pinch = getPinchInfo(activePointers);
+                initialPinchDist = pinch.dist; initialPinchCenter = pinch.center; initialZoom = state.zoom; initialPan = { ...state.pan };
+                syncChannel.postMessage({ type: 'LASER_MOVE', active: false });
+                laserDot.classList.remove('active');
+            } else if (activePointers.size === 1 && !isPinching) {
+                const pos = getCanvasPos(e.clientX, e.clientY);
+                if (state.tool === 'select') {
+                    const hit = checkHitTest(pos.x, pos.y);
+                    if (hit) {
+                        state.selectedItem = hit.item;
+                        if (hit.type === 'resize') {
+                            interactionState.mode = 'resize'; interactionState.target = hit.item;
+                            if (hit.item.type === 'image') {
+                                interactionState.initialWidth = hit.item.width; interactionState.startDist = Math.max(10, pos.x - hit.item.x);
+                            } else {
+                                interactionState.initialScale = hit.item.scale || 1; interactionState.startDist = Math.sqrt(Math.pow(pos.x - hit.item.x, 2) + Math.pow(pos.y - hit.item.y, 2));
+                            }
+                        } else {
+                            interactionState.mode = 'drag'; interactionState.target = hit.item; interactionState.offsetX = pos.x - hit.item.x; interactionState.offsetY = pos.y - hit.item.y;
+                            const page = state.pages[state.currentPageIndex];
+                            const idx = page.history.indexOf(hit.item);
+                            if (idx > -1) { page.history.splice(idx, 1); page.history.push(hit.item); }
+                        }
+                        redrawAll();
+                    } else {
+                        state.selectedItem = null; interactionState.mode = 'pan'; initialPan = { ...state.pan }; initialPinchCenter = { x: e.clientX, y: e.clientY }; redrawAll();
+                    }
+                } else if (state.tool === 'laser') {
+                    laserDot.classList.add('active');
+                    laserDot.style.left = `${pos.x}px`;
+                    laserDot.style.top = `${pos.y}px`;
+                    syncChannel.postMessage({ type: 'LASER_MOVE', pos: pos, active: true });
+                } else if (state.tool === 'stamp') {
+                    const newStamp = { type: 'stamp', stampType: state.stamp, x: pos.x, y: pos.y, scale: 1 };
+                    state.pages[state.currentPageIndex].history.push(newStamp);
+                    state.pages[state.currentPageIndex].redoStack = [];
+                    state.selectedItem = newStamp; state.tool = 'select';
+                    updateUI(); redrawAll();
+                    broadcastFullState(); 
+                } else if (state.tool !== 'image') {
+                    state.selectedItem = null;
+                    currentStroke = { type: state.tool, color: state.color, size: state.tool === 'eraser' ? state.size * 3 : state.size, points: [pos] };
+                    redrawAll();
+                    syncChannel.postMessage({ type: 'DRAW_START', stroke: { ...currentStroke } });
+                }
+            }
+        });
+
+        boardWrapper.addEventListener('pointermove', (e) => {
+            if (isStudentMode || !activePointers.has(e.pointerId)) return;
+            activePointers.set(e.pointerId, e);
+
+            if (isPinching && activePointers.size === 2) {
+                const pinch = getPinchInfo(activePointers);
+                if (!pinch) return;
+                const scaleDiff = pinch.dist / initialPinchDist;
+                state.zoom = Math.max(0.1, Math.min(initialZoom * scaleDiff, 5.0));
+                const centerOnCanvas = { x: (initialPinchCenter.x - initialPan.x) / initialZoom, y: (initialPinchCenter.y - initialPan.y) / initialZoom };
+                state.pan.x = pinch.center.x - centerOnCanvas.x * state.zoom;
+                state.pan.y = pinch.center.y - centerOnCanvas.y * state.zoom;
+                updateTransform();
+                broadcastTransform();
+            } else if (activePointers.size === 1 && !isPinching) {
+                const pos = getCanvasPos(e.clientX, e.clientY);
+                if (state.tool === 'select') {
+                    if (interactionState.mode === 'pan') {
+                        state.pan.x = initialPan.x + (e.clientX - initialPinchCenter.x);
+                        state.pan.y = initialPan.y + (e.clientY - initialPinchCenter.y);
+                        updateTransform();
+                        broadcastTransform();
+                    } else if (interactionState.mode === 'drag' && interactionState.target) {
+                        interactionState.target.x = pos.x - interactionState.offsetX;
+                        interactionState.target.y = pos.y - interactionState.offsetY;
+                        redrawAll();
+                    } else if (interactionState.mode === 'resize' && interactionState.target) {
+                        if (interactionState.target.type === 'image') {
+                            interactionState.target.width = Math.max(100, interactionState.initialWidth * ((pos.x - interactionState.target.x) / interactionState.startDist));
+                        } else {
+                            interactionState.target.scale = Math.max(0.3, interactionState.initialScale * (Math.sqrt(Math.pow(pos.x - interactionState.target.x, 2) + Math.pow(pos.y - interactionState.target.y, 2)) / interactionState.startDist));
+                        }
+                        redrawAll();
+                    }
+                } else if (state.tool === 'laser') {
+                    laserDot.style.left = `${pos.x}px`;
+                    laserDot.style.top = `${pos.y}px`;
+                    syncChannel.postMessage({ type: 'LASER_MOVE', pos: pos, active: true });
+                } else if (currentStroke) {
+                    const lastPos = currentStroke.points[currentStroke.points.length - 1];
+                    if (Math.pow(pos.x - lastPos.x, 2) + Math.pow(pos.y - lastPos.y, 2) > 4) {
+                        currentStroke.points.push(pos);
+                        drawIncremental(ctx, currentStroke);
+                        syncChannel.postMessage({ type: 'DRAW_MOVE', pos: pos }); 
+                    }
+                }
+            }
+        });
+
+        function endPointer(e) {
+            activePointers.delete(e.pointerId);
+            if (activePointers.size === 0) {
+                isPinching = false;
+                
+                if (interactionState.mode === 'drag' || interactionState.mode === 'resize') {
+                    broadcastFullState(); 
+                }
+                interactionState.mode = 'none'; interactionState.target = null;
+                
+                if (state.tool === 'laser') {
+                    laserDot.classList.remove('active');
+                    syncChannel.postMessage({ type: 'LASER_MOVE', active: false });
+                }
+
+                if (currentStroke && currentStroke.points.length > 1) {
+                    const page = state.pages[state.currentPageIndex];
+                    page.history.push(currentStroke);
+                    page.redoStack = [];
+                    updateHistoryButtons();
+                    broadcastFullState(); 
+                }
+                currentStroke = null;
+            }
+        }
+
+        boardWrapper.addEventListener('pointerup', endPointer);
+        boardWrapper.addEventListener('pointercancel', endPointer);
+        boardWrapper.addEventListener('pointerout', (e) => { if(e.target === boardWrapper) endPointer(e); });
+
+        boardWrapper.addEventListener('wheel', (e) => {
+            if (isStudentMode) return;
+            e.preventDefault();
+            const newZoom = Math.max(0.1, Math.min(state.zoom * (e.deltaY > 0 ? 0.9 : 1.1), 5.0));
+            const rect = boardWrapper.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left, mouseY = e.clientY - rect.top;
+            state.pan.x = mouseX - (mouseX - state.pan.x) * (newZoom / state.zoom);
+            state.pan.y = mouseY - (mouseY - state.pan.y) * (newZoom / state.zoom);
+            state.zoom = newZoom;
+            updateTransform();
+            redrawAll();
+            broadcastTransform();
+        }, { passive: false });
+
+        function updateTransform() {
+            boardTransform.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
+        }
+
+        // --- UI 操作 ---
+        function renderColorPalette() {
+            if (isStudentMode) return;
+            const palette = state.bgType === 'whiteboard' ? palettes.light : palettes.dark;
+            colorPanel.innerHTML = '';
+            palette.forEach(c => {
+                const btn = document.createElement('div');
+                btn.className = `color-btn ${c === state.color ? 'active' : ''}`;
+                btn.style.backgroundColor = c;
+                if (c === '#ffffff' && state.bgType === 'whiteboard') btn.style.border = '1px solid #d1d5db';
+                btn.onclick = () => { state.color = c; renderColorPalette(); };
+                colorPanel.appendChild(btn);
+            });
+            if (!palette.includes(state.color)) { state.color = palette[0]; renderColorPalette(); }
+        }
+
+        function updateUI() {
+            if (isStudentMode) return;
+            toolBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.tool === state.tool));
+            
+            if (['chalk', 'pen', 'eraser', 'stamp'].includes(state.tool)) {
+                submenu.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
+                submenu.classList.add('opacity-100', 'translate-y-0', 'pointer-events-auto');
+                colorPanel.classList.toggle('hidden', ['stamp', 'eraser'].includes(state.tool));
+                sizePanel.classList.toggle('hidden', state.tool === 'stamp');
+                panelDivider.classList.toggle('hidden', ['stamp', 'eraser'].includes(state.tool));
+                stampPanel.classList.toggle('hidden', state.tool !== 'stamp');
+            } else {
+                submenu.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+                submenu.classList.remove('opacity-100', 'translate-y-0', 'pointer-events-auto');
+            }
+            stampBtns.forEach(btn => btn.classList.toggle('bg-gray-100', btn.dataset.stamp === state.stamp));
+            pageIndicator.textContent = `${state.currentPageIndex + 1} / ${state.pages.length}`;
+            btnPrev.disabled = state.currentPageIndex === 0;
+            btnNext.disabled = state.currentPageIndex === state.pages.length - 1;
+            bgSelector.value = state.bgType;
+        }
+
+        function updateHistoryButtons() {
+            if (isStudentMode) return;
+            const page = state.pages[state.currentPageIndex];
+            btnUndo.disabled = page.history.length === 0;
+            btnRedo.disabled = page.redoStack.length === 0;
+        }
+
+        if (!isStudentMode) {
+            toolBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const tool = btn.dataset.tool;
+                    if (tool === 'image') { state.tool = 'select'; updateUI(); imageUpload.click(); return; }
+                    if (btn.id === 'btn-clear-all') return;
+                    
+                    state.tool = tool;
+                    if (tool !== 'select') { state.selectedItem = null; redrawAll(); }
+                    updateUI();
+                });
+            });
+
+            stampBtns.forEach(btn => { btn.addEventListener('click', () => { state.stamp = btn.dataset.stamp; updateUI(); }); });
+            sizeSlider.addEventListener('input', (e) => { state.size = parseInt(e.target.value, 10); });
+            bgSelector.addEventListener('change', (e) => {
+                state.bgType = e.target.value;
+                body.className = ''; body.classList.add(`board-${state.bgType}`);
+                if(state.gridMode !== 'none') body.classList.add('show-grid');
+                renderColorPalette();
+                broadcastFullState();
+            });
+
+            // グリッドセレクト
+            gridSelector.addEventListener('change', (e) => {
+                state.gridMode = e.target.value;
+                updateGridDisplay();
+                broadcastFullState();
+            });
+
+            btnUndo.addEventListener('click', () => {
+                const page = state.pages[state.currentPageIndex];
+                if (page.history.length > 0) { page.redoStack.push(page.history.pop()); if (state.selectedItem) state.selectedItem = null; redrawAll(); broadcastFullState(); }
+            });
+            btnRedo.addEventListener('click', () => {
+                const page = state.pages[state.currentPageIndex];
+                if (page.redoStack.length > 0) { page.history.push(page.redoStack.pop()); redrawAll(); broadcastFullState(); }
+            });
+
+            btnPrev.addEventListener('click', () => {
+                if (state.currentPageIndex > 0) { state.currentPageIndex--; state.selectedItem = null; redrawAll(); updateUI(); broadcastFullState(); }
+            });
+            btnNext.addEventListener('click', () => {
+                if (state.currentPageIndex < state.pages.length - 1) { state.currentPageIndex++; state.selectedItem = null; redrawAll(); updateUI(); broadcastFullState(); }
+            });
+            btnAdd.addEventListener('click', () => {
+                state.pages.splice(state.currentPageIndex + 1, 0, createPage()); state.currentPageIndex++; state.selectedItem = null; redrawAll(); updateUI(); broadcastFullState();
+            });
+
+            imageUpload.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const dataUrl = event.target.result;
+                    const img = new Image();
+                    img.onload = () => {
+                        imageCache.set(dataUrl, img);
+                        const centerPos = getCanvasPos(window.innerWidth / 2, window.innerHeight / 2);
+                        const width = Math.min(img.width, 800); 
+                        const stroke = { type: 'image', src: dataUrl, x: centerPos.x - width / 2, y: centerPos.y - (img.height * (width / img.width)) / 2, width: width };
+                        state.pages[state.currentPageIndex].history.push(stroke);
+                        state.pages[state.currentPageIndex].redoStack = [];
+                        state.selectedItem = stroke; state.tool = 'select';
+                        updateUI(); redrawAll(); broadcastFullState();
+                    };
+                    img.src = dataUrl;
+                };
+                reader.readAsDataURL(file);
+                e.target.value = '';
+            });
+
+            btnSave.addEventListener('click', () => {
+                const title = lessonTitleInput.value || '無題の授業';
+                const json = JSON.stringify({ title: title, bgType: state.bgType, pages: state.pages });
+                const blob = new Blob([json], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const dateStr = new Date().toLocaleDateString('ja-JP').replace(/\//g, '');
+                const a = document.createElement('a');
+                a.href = url; a.download = `SlateNote_${title}_${dateStr}.slate`; a.click();
+                URL.revokeObjectURL(url);
+            });
+
+            btnLoad.addEventListener('click', () => {
+                const input = document.createElement('input');
+                input.type = 'file'; input.accept = '.slate';
+                input.onchange = (e) => {
+                    const file = e.target.files[0];
+                    if(!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        try {
+                            const data = JSON.parse(event.target.result);
+                            if (data && data.pages && Array.isArray(data.pages)) {
+                                lessonTitleInput.value = data.title || '無題の授業'; updatePageTitle();
+                                state.bgType = data.bgType || 'blackboard'; bgSelector.value = state.bgType;
+                                body.className = ''; body.classList.add(`board-${state.bgType}`); 
+                                if(state.gridMode !== 'none') body.classList.add('show-grid');
+                                renderColorPalette();
+                                state.pages = data.pages; state.currentPageIndex = 0; state.selectedItem = null;
+                                const initialZoom = Math.min(window.innerWidth / VIRTUAL_WIDTH, window.innerHeight / VIRTUAL_HEIGHT) * 0.95;
+                                state.zoom = Math.max(initialZoom, 0.2);
+                                state.pan.x = (window.innerWidth - VIRTUAL_WIDTH * state.zoom) / 2;
+                                state.pan.y = (window.innerHeight - VIRTUAL_HEIGHT * state.zoom) / 2;
+                                updateTransform(); redrawAll(); updateUI(); broadcastFullState();
+                            }
+                        } catch(err) { alert('読み込みに失敗しました。'); }
+                    };
+                    reader.readAsText(file);
+                };
+                input.click();
+            });
+        }
+
+        window.addEventListener('load', initApp);
+    </script>
+</body>
+</html>
