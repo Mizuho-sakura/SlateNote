@@ -1492,7 +1492,7 @@
 
         boardWrapper.addEventListener('pointerdown', (e) => {
             if (isStudentMode || e.target.closest('.teacher-ui') || e.target.closest('#teacher-memo')) return;
-            
+            boardWrapper.setPointerCapture(e.pointerId);
             activePointers.set(e.pointerId, e);
 
             if (activePointers.size === 2) {
@@ -1623,6 +1623,11 @@
         boardWrapper.addEventListener('pointerup', endPointer);
         boardWrapper.addEventListener('pointercancel', endPointer);
         boardWrapper.addEventListener('pointerout', (e) => { if(e.target === boardWrapper) endPointer(e); });
+        // 👇 以下の2行を確実に追加します 👇
+        boardWrapper.addEventListener('pointercancel', endPointer);
+        boardWrapper.addEventListener('pointerout', (e) => { 
+            if (e.target === boardWrapper) endPointer(e); 
+        });
 
         boardWrapper.addEventListener('wheel', (e) => {
             if (isStudentMode) return;
