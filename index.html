@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no">
     <title>無題の授業 - Slate Note</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -21,6 +21,7 @@
             overflow: hidden;
             background-color: #1a3c34;
             touch-action: none;
+            -webkit-user-select: none;
             user-select: none;
         }
 
@@ -61,6 +62,9 @@
             0% { fill: transparent; stroke: #1e293b; transform: scale(1); }
             40% { transform: scale(1.03); }
             100% { fill: #0f172a; stroke: transparent; transform: scale(1); filter: drop-shadow(0px 8px 16px rgba(15, 23, 42, 0.15)); }
+        }
+        @shadow-grid {
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
         }
         @keyframes pulseSlow {
             0% { transform: scale(0.8); opacity: 0.2; }
@@ -238,6 +242,11 @@
             height: 100vh;
             overflow: hidden;
             z-index: 1;
+            /* iPadなどのタッチスクロール・ピンチインアウトや既定ジェスチャーを完全にシャットアウト */
+            touch-action: none;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
             transition: padding-left 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         }
         body:not(.student-mode-active) #board-wrapper {
@@ -591,7 +600,7 @@
         state.pages.push(createPage());
 
         // ---------------------------------------------------
-        // 2. DOM ELEMENTS (ここで一括取得)
+        // 2. DOM ELEMENTS (最上部ですべて定義)
         // ---------------------------------------------------
         const body = document.getElementById('app-body');
         const boardWrapper = document.getElementById('board-wrapper');
@@ -606,8 +615,8 @@
         const btnUndo = document.getElementById('btn-undo');
         const btnRedo = document.getElementById('btn-redo');
         
-        const bgSelector = document.getElementById('bg-selector'); // 存在しない場合がある
-        const gridSelector = document.getElementById('grid-selector'); // 存在しない場合がある
+        const bgSelector = document.getElementById('bg-selector'); 
+        const gridSelector = document.getElementById('grid-selector'); 
         const toolBtns = document.querySelectorAll('.tool-btn');
         const submenu = document.getElementById('submenu');
         const colorPanel = document.getElementById('color-panel');
@@ -662,6 +671,7 @@
             lessonTitleInput.addEventListener('input', updatePageTitle);
         }
 
+        // 黒板ズーム・移動更新関数
         function updateTransform() {
             if (boardTransform) {
                 boardTransform.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
@@ -749,7 +759,7 @@
         }
 
         // ---------------------------------------------------
-        // 4. DRAWING CORE (筆圧対応)
+        // 4. DRAWING CORE (筆圧・Apple Pencil対応)
         // ---------------------------------------------------
         function drawSmoothLine(context, points, baseSize, isChalk = false) {
             if (!context || points.length < 2) return;
@@ -773,6 +783,7 @@
                     context.lineTo(p2.x, p2.y);
                 }
                 
+                // 筆圧 (pressure) の適用
                 const pressure = p2.p !== undefined ? p2.p : 0.5;
                 const pMult = 0.4 + (pressure * 1.2); 
                 context.lineWidth = baseSize * pMult;
@@ -899,6 +910,7 @@
             context.globalAlpha = 1.0;
         }
 
+        // スタンプ・画像・選択ボックスの描画
         function drawStampItem(context, stroke) {
             context.save(); context.translate(stroke.x, stroke.y); context.scale(stroke.scale || 1, stroke.scale || 1); 
             if (['めあて', 'まとめ', 'ポイント'].includes(stroke.stampType)) {
@@ -946,35 +958,15 @@
         }
 
         // ---------------------------------------------------
-        // 5. POINTER EVENTS (Apple Pencil パームリジェクション)
+        // 5. POINTER EVENTS (Apple Pencil パームリジェクション対応)
         // ---------------------------------------------------
-        function getCanvasPos(clientX, clientY) {
-            if (!boardWrapper) return {x: 0, y: 0};
-            const rect = boardWrapper.getBoundingClientRect();
-            return { x: (clientX - rect.left - state.pan.x) / state.zoom, y: (clientY - rect.top - state.pan.y) / state.zoom };
-        }
-
-        function checkHitTest(x, y) {
-            const page = state.pages[state.currentPageIndex];
-            if (state.selectedItem) {
-                const item = state.selectedItem; let bx, by, bw, bh;
-                if (item.type === 'image') { const img = imageCache.get(item.src); if (img) { bh = item.width * (img.height / img.width); bx = item.x; by = item.y; bw = item.width; } } 
-                else if (item.type === 'stamp') { const scale = item.scale || 1; if (['めあて', 'まとめ', 'ポイント'].includes(item.stampType)) { bw = 140 * scale; bh = 70 * scale; bx = item.x - bw/2; by = item.y - bh/2; } else if (item.stampType === '星') { bw = 80 * scale; bh = 80 * scale; bx = item.x - bw/2; by = item.y - bh/2; } }
-                if (bw && bh) { const p = 10 / state.zoom; const hw = Math.max(20, 30 / state.zoom); if (Math.abs(x - (bx + bw + p)) <= hw && Math.abs(y - (by + bh + p)) <= hw) return { item, type: 'resize' }; }
-            }
-            for (let i = page.history.length - 1; i >= 0; i--) {
-                const item = page.history[i];
-                if (item.type === 'image') { const img = imageCache.get(item.src); if (!img) continue; const h = item.width * (img.height / img.width); if (x >= item.x && x <= item.x + item.width && y >= item.y && y <= item.y + h) return { item, index: i, type: 'body' }; } 
-                else if (item.type === 'stamp') { const scale = item.scale || 1; let w, h, ox, oy; if (['めあて', 'まとめ', 'ポイント'].includes(item.stampType)) { w = 140 * scale; h = 70 * scale; ox = item.x - w/2; oy = item.y - h/2; } else if (item.stampType === '星') { w = 80 * scale; h = 80 * scale; ox = item.x - w/2; oy = item.y - h/2; } if (w && h && x >= ox && x <= ox + w && y >= oy && y <= oy + h) return { item, index: i, type: 'body' }; }
-            }
-            return null;
-        }
-
+        // 黒板上のタッチアクションを厳格に管理するイベントハンドラー群
         if (boardWrapper) {
+            // pointercancel時にも安全にストロークを回収して再描画するための定義
             boardWrapper.addEventListener('pointerdown', (e) => {
                 if (isStudentMode || e.target.closest('.teacher-ui') || e.target.closest('#left-sidebar')) return;
                 
-                // パームリジェクション
+                // 【超重要】Pencil (pen) がタッチダウンした瞬間、指 (touch) の誤動作を防ぐためにタッチポインターを全排除する
                 if (e.pointerType === 'pen') {
                     for (let [id, ev] of activePointers) {
                         if (ev.pointerType !== 'pen') activePointers.delete(id);
@@ -993,7 +985,7 @@
                     interactionState.mode = 'none';
                     startAction(e, true);
                 } else {
-                    if (activePenId) return; // ペン使用中の指タッチは全無視
+                    if (activePenId) return; // Apple Pencil 稼働中は指のあらゆる動き（ピンチ／パン／描画）を無視する
                     
                     if (touches.length === 2) {
                         isPinching = true; currentStroke = null; interactionState.mode = 'none';
@@ -1024,12 +1016,14 @@
                     state.pan.y = nc.y - ((initialPinchCenter.y - initialPan.y) / initialZoom) * state.zoom;
                     updateTransform(); broadcastTransform();
                 } else if (!isPinching) {
+                    // Apple Pencil使用中は、他ポインター（手首の誤接触など）のpointermoveを完全バイパス
                     if (activePenId && e.pointerId !== activePenId) return;
                     if (!activePenId && activeTouchId && e.pointerId !== activeTouchId) return;
 
                     const pos = getCanvasPos(e.clientX, e.clientY);
                     const isPen = e.pointerType === 'pen';
-                    pos.p = isPen && e.pressure !== undefined ? Math.max(0.1, e.pressure) : 0.5;
+                    // 筆圧感度調整：極度に薄くなるバグを防止する下限(0.15)を設定
+                    pos.p = isPen && e.pressure !== undefined ? Math.max(0.15, e.pressure) : 0.5;
 
                     const isTouchPan = (!isPen && state.touchMode === 'pan' && e.pointerType === 'touch');
 
@@ -1058,19 +1052,11 @@
                     }
                 }
             });
-
-            boardWrapper.addEventListener('wheel', (e) => {
-                if (isStudentMode) return; e.preventDefault();
-                const newZoom = Math.max(0.1, Math.min(state.zoom * (e.deltaY > 0 ? 0.9 : 1.1), 5.0));
-                const rect = boardWrapper.getBoundingClientRect(); const mouseX = e.clientX - rect.left, mouseY = e.clientY - rect.top;
-                state.pan.x = mouseX - (mouseX - state.pan.x) * (newZoom / state.zoom); state.pan.y = mouseY - (mouseY - state.pan.y) * (newZoom / state.zoom); state.zoom = newZoom;
-                updateTransform(); redrawAll(); broadcastTransform();
-            }, { passive: false });
         }
 
         function startAction(e, isPen) {
             const pos = getCanvasPos(e.clientX, e.clientY);
-            pos.p = isPen && e.pressure !== undefined ? Math.max(0.1, e.pressure) : 0.5;
+            pos.p = isPen && e.pressure !== undefined ? Math.max(0.15, e.pressure) : 0.5;
 
             const isTouchPan = (!isPen && state.touchMode === 'pan' && e.pointerType === 'touch');
 
@@ -1144,7 +1130,7 @@
         window.addEventListener('pointercancel', endPointer);
 
         // ---------------------------------------------------
-        // 6. UI & BINDINGS
+        // 6. UI & BINDINGS (安全な実在チェックの実装)
         // ---------------------------------------------------
         function updateGridDisplay() {
             if (state.gridMode === 'both') body.classList.add('show-grid');
@@ -1197,7 +1183,12 @@
         function setupModals() {
             const openModal = (id) => { if (modalOverlay) { modalOverlay.classList.remove('opacity-0', 'pointer-events-none'); document.querySelectorAll('.modal-content').forEach(m=>m.classList.add('hidden')); const m = document.getElementById(id); if (m) { m.classList.remove('hidden'); setTimeout(()=>m.classList.remove('scale-95'),10); } } };
             const closeModal = () => { if (modalOverlay) { modalOverlay.classList.add('opacity-0', 'pointer-events-none'); document.querySelectorAll('.modal-content').forEach(m=>m.classList.add('scale-95')); } };
-            document.querySelectorAll('.btn-close-modal').forEach(b => b.addEventListener('click', closeModal));
+            
+            // 安全なクローズボタンバインド
+            const closeBtns = document.querySelectorAll('.btn-close-modal');
+            if (closeBtns) {
+                closeBtns.forEach(b => b.addEventListener('click', closeModal));
+            }
 
             if (btnClearAll) btnClearAll.addEventListener('click', () => openModal('clear-modal'));
             
